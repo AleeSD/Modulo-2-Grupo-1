@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { supabase } from '../supabaseClient';
 import { 
   Search, 
   PlusCircle, 
@@ -42,6 +43,7 @@ const CATEGORIES = [
   { id: 'tropicales', name: 'Tropicales', color: 'bg-[#FF7F50] text-[#8B0000]' },
   { id: 'hierbas', name: 'Hierbas', color: 'bg-[#ACE1AF] text-[#006400]' },
 ];
+
 
 const DEFAULT_PRODUCTS = [
   { id: 1, name: 'Manzana Roja', price: 5.20, unit: 'kg', category: 'frutas', image: 'https://images.unsplash.com/photo-1570913149827-d2ac84ab3f9a?auto=format&fit=crop&w=600&q=80' },
@@ -143,11 +145,13 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ isBlurred = false }) 
       setView('receipt');
   };
 
-  const handleNewOrder = () => {
-      setCart([]);
-      setTenderAmount('');
-      setView('pos');
-  };
+// Limpia carrito sin crear venta (solo UI)
+const resetOrder = () => {
+  setCart([]);
+  setTenderAmount("");
+  setView("pos");
+};
+
 
   // Backend Image Upload Handler
   const handleImageUpload = (productId: number, event: React.ChangeEvent<HTMLInputElement>) => {
@@ -164,18 +168,104 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ isBlurred = false }) 
     }
   };
 
+  // ------------------------------
+// PROCESAR VENTA (Supabase)
+// ------------------------------
+const handleNewOrder = async () => {
+  try {
+    // 1. Obtener usuario autenticado
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error("No hay usuario autenticado");
+
+    // 2. Insertar encabezado de venta
+    const { data: saleHeader, error: headerError } = await supabase
+      .from("sales_header")
+      .insert([
+        {
+          user_id: user.id, // UUID OK
+          total: cartTotal,
+          payment_method: paymentMethod,
+        },
+      ])
+      .select()
+      .single();
+
+    if (headerError) throw headerError;
+
+    // 3. Insertar detalle de venta
+    const saleDetails = cart.map((item) => ({
+      sale_id: saleHeader.id,
+      product_id: item.product.id,
+      quantity: item.qty,
+      unit_price: item.product.price,
+      subtotal: item.qty * item.product.price,
+    }));
+
+    const { error: detailError } = await supabase
+      .from("sales_detail")
+      .insert(saleDetails);
+
+    if (detailError) throw detailError;
+
+    // 4. Pasar al recibo
+    setView("receipt");
+
+} catch (err: any) {
+  console.error("ERROR EXACTO:", err);
+  alert("Error: " + err.message);
+}
+
+};
+
+
   // Calculate Change / Remaining
   const tenderedValue = parseFloat(tenderAmount) || 0;
   const difference = cartTotal - tenderedValue;
   const isChange = difference < 0;
   const changeAmount = Math.abs(difference);
+// Función para cargar las ventas
+const loadSales = async () => {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
 
+    let query = supabase
+      .from('sales_header')
+      .select(`
+        *,
+        sales_detail: sales_detail(*, product:products(*))
+      `)
+      .order('created_at', { ascending: false });
+
+    // Si no es admin, filtrar solo sus ventas
+    const { data: userData } = await supabase
+      .from('users')
+      .select('role')
+      .eq('id', user.id)
+      .single();
+
+    if (userData?.role !== 'admin') {
+      query = query.eq('user_id', user.id);
+    }
+
+    const { data: sales, error } = await query;
+
+    if (error) throw error;
+    // Aquí puedes guardar las ventas en el estado
+    // setSales(sales || []);
+    
+  } catch (error) {
+    console.error('Error cargando ventas:', error);
+  }
+};
   return (
     <div className={`flex flex-col h-screen bg-gray-100 text-gray-800 transition-all duration-300 ${isBlurred ? 'blur-[2px]' : ''}`}>
       
       {/* Header */}
       <header className="h-14 bg-white border-b border-gray-300 flex shrink-0 shadow-sm z-20 relative">
-        
+        {/* Nueva orden */}
+        <button onClick={resetOrder}>Nueva orden</button>
+
         {/* Header Left (Matches Cart Width 420px) */}
         <div className="w-[420px] border-r border-gray-300 flex items-center justify-between px-3 shrink-0">
           <div className="flex items-center space-x-2">
