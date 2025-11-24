@@ -10,6 +10,7 @@ import {
   ShoppingCart,
   Delete,
   User,
+  LogOut,
   Banknote,
   CreditCard,
   Smartphone,
@@ -82,7 +83,7 @@ interface CartItem {
   qty: number;
 }
 
-type ViewState = 'pos' | 'payment' | 'receipt' | 'backend';
+type ViewState = 'pos' | 'payment' | 'receipt' | 'backend' | 'sales';
 
 const DashboardLayout: React.FC<DashboardLayoutProps> = ({ isBlurred = false }) => {
   // Initialize products from localStorage if available, otherwise use defaults
@@ -100,6 +101,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ isBlurred = false }) 
   const [view, setView] = useState<ViewState>('pos');
   const [paymentMethod, setPaymentMethod] = useState('efectivo');
   const [tenderAmount, setTenderAmount] = useState('');
+  const [sales, setSales] = useState<any[]>([]);
 
   // Save products to localStorage whenever they change
   useEffect(() => {
@@ -168,9 +170,6 @@ const resetOrder = () => {
     }
   };
 
-  // ------------------------------
-// PROCESAR VENTA (Supabase)
-// ------------------------------
 const handleNewOrder = async () => {
   try {
     // 1. Obtener usuario autenticado
@@ -229,30 +228,29 @@ const loadSales = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
+    const { data: userRow } = await supabase
+      .from('users')
+      .select('role')
+      .eq('auth_user_id', user.id)
+      .single();
+
+    const isAdmin = userRow?.role === 'admin';
+
     let query = supabase
       .from('sales_header')
       .select(`
         *,
-        sales_detail: sales_detail(*, product:products(*))
+        sales_detail: sales_detail(*)
       `)
       .order('created_at', { ascending: false });
 
-    // Si no es admin, filtrar solo sus ventas
-    const { data: userData } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', user.id)
-      .single();
-
-    if (userData?.role !== 'admin') {
+    if (!isAdmin) {
       query = query.eq('user_id', user.id);
     }
 
-    const { data: sales, error } = await query;
-
+    const { data: rows, error } = await query;
     if (error) throw error;
-    // Aquí puedes guardar las ventas en el estado
-    // setSales(sales || []);
+    setSales(rows || []);
     
   } catch (error) {
     console.error('Error cargando ventas:', error);
@@ -275,8 +273,11 @@ const loadSales = async () => {
             >
               Registrar
             </button>
-            <button className="px-3 py-1 text-gray-600 hover:bg-gray-100 font-medium text-sm rounded-sm transition-colors">
-              Pedidos
+            <button 
+              onClick={() => { setView('sales'); loadSales(); }}
+              className={`px-3 py-1 font-medium text-sm rounded-sm transition-colors ${view === 'sales' ? 'bg-gray-700 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-700'}`}
+            >
+              Ventas
             </button>
             <button className="p-1 text-gray-500 hover:bg-gray-100 rounded-full">
               <PlusCircle size={18} />
@@ -338,6 +339,12 @@ const loadSales = async () => {
                 </div>
             )}
 
+            {view === 'sales' && (
+                <div className="flex-1 flex justify-center">
+                   <h1 className="text-xl font-bold text-gray-600">VENTAS</h1>
+                </div>
+            )}
+
           <div className="flex items-center space-x-3 text-gray-500 ml-auto">
             <div className="flex items-center gap-1 pr-2 border-r border-gray-300">
                <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
@@ -357,6 +364,13 @@ const loadSales = async () => {
               W
             </div>
             <button className="hover:text-gray-800"><AlignJustify size={20} /></button>
+            <button 
+              onClick={async () => { await supabase.auth.signOut(); }}
+              className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300 text-gray-700 flex items-center gap-1"
+            >
+              <LogOut size={16} />
+              Cerrar sesión
+            </button>
           </div>
         </div>
 
@@ -810,6 +824,62 @@ const loadSales = async () => {
                     </div>
                 </div>
 
+            </div>
+        )}
+
+        {view === 'sales' && (
+            <div className="w-full h-full bg-gray-50 p-8 overflow-y-auto animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <div className="max-w-5xl mx-auto">
+                    <div className="flex items-center justify-between mb-6">
+                        <h2 className="text-2xl font-bold text-gray-800">Mis ventas</h2>
+                        <button 
+                            onClick={() => setView('pos')}
+                            className="px-4 py-2 bg-white border border-gray-300 rounded text-gray-700 hover:bg-gray-50"
+                        >
+                            Volver al POS
+                        </button>
+                    </div>
+                    <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
+                        <table className="w-full text-left">
+                            <thead className="bg-gray-100 border-b border-gray-200">
+                                <tr>
+                                    <th className="p-4 font-semibold text-gray-600">ID</th>
+                                    <th className="p-4 font-semibold text-gray-600">Fecha</th>
+                                    <th className="p-4 font-semibold text-gray-600">Método</th>
+                                    <th className="p-4 font-semibold text-gray-600">Total</th>
+                                    <th className="p-4 font-semibold text-gray-600">Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {sales.map((s: any) => (
+                                    <tr key={s.id} className="hover:bg-gray-50">
+                                        <td className="p-4 text-gray-500">#{s.id}</td>
+                                        <td className="p-4 text-sm text-gray-700">{new Date(s.created_at).toLocaleString()}</td>
+                                        <td className="p-4 text-sm text-gray-700 capitalize">{s.payment_method}</td>
+                                        <td className="p-4 text-sm font-bold text-gray-900">S/. {Number(s.total).toFixed(2)}</td>
+                                        <td className="p-4 text-xs text-gray-600">
+                                            {Array.isArray(s.sales_detail) && s.sales_detail.length > 0 ? (
+                                                <div className="space-y-1">
+                                                    {s.sales_detail.slice(0,3).map((d: any, idx: number) => (
+                                                        <div key={idx} className="flex justify-between">
+                                                            <span>#{d.product_id}</span>
+                                                            <span>{Number(d.quantity).toFixed(2)} x S/. {Number(d.unit_price).toFixed(2)}</span>
+                                                        </div>
+                                                    ))}
+                                                    {s.sales_detail.length > 3 && (
+                                                        <div className="text-gray-400">+{s.sales_detail.length - 3} más</div>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span>Sin detalle</span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         )}
 

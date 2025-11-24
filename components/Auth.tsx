@@ -27,12 +27,29 @@ const Auth: React.FC = () => {
       password,
     })
 
-    setLoading(false)
-
     if (error) {
       setError(error.message)
+      setLoading(false)
       return
     }
+
+    // Sincronizar tabla users sin sobreescribir rol existente
+    if (data.user) {
+      const u = data.user
+      const { data: existing } = await supabase
+        .from('users')
+        .select('role')
+        .eq('auth_user_id', u.id)
+        .single()
+      if (!existing) {
+        const role = (u.user_metadata as any)?.role || (u.email === 'admin@pos.com' ? 'admin' : 'cajero')
+        await supabase
+          .from('users')
+          .insert({ auth_user_id: u.id, email: u.email!, role })
+      }
+    }
+
+    setLoading(false)
 
     // Mostrar token decodificado
     const token = data.session?.access_token
@@ -78,13 +95,7 @@ const Auth: React.FC = () => {
       // 2) Insertar en public.users
       const { error: insertError } = await supabase
         .from("users")
-        .insert([
-          {
-            auth_user_id: authId,
-            email,
-            role: "cajero",
-          },
-        ])
+        .insert({ auth_user_id: authId, email, role: "cajero" })
 
       if (insertError) throw insertError
 
