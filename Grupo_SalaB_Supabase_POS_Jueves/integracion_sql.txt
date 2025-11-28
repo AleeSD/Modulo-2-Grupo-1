@@ -1,0 +1,26 @@
+Integración Sala B - Supabase POS
+=================================
+
+1. Funciones PostgreSQL consumidas desde el frontend
+----------------------------------------------------
+- Registro de ventas (`fn_registrar_venta`): se invoca via `supabase.rpc` desde `DashboardLayout` cuando se confirma un pago. Envía `p_user_id`, `p_payment_method` y la lista de ítems en JSON. El backend crea cabecera/detalle, descuenta stock mediante trigger y devuelve el id.
+- Validación/apertura de caja (`fn_validar_apertura_caja`): `App.tsx` valida automáticamente si el usuario ya tiene sesión activa. `OpeningModal` vuelve a validar antes de realizar el insert en `cash_sessions` para impedir aperturas duplicadas.
+- Resumen de caja (`fn_obtener_dashboard_caja`): el tab de Caja usa esta función para mostrar total vendido, totales por forma de pago y la bitácora de movimientos del día.
+
+2. Reemplazo de cálculos locales por SQL real
+--------------------------------------------
+- Subtotales y totales de la venta se calculan en `fn_registrar_venta`. El frontend solo envía cantidades y precios unitarios.
+- El stock se actualiza exclusivamente mediante el trigger `fn_actualizar_stock_en_venta`; el POS solo lee el valor actualizado desde Supabase.
+- El dashboard de caja obtiene los totales diarios desde la función SQL en lugar de calcular en React.
+
+3. Limpieza y dependencias de Supabase
+--------------------------------------
+- Eliminados `console.log` sensibles en `Auth.tsx`.
+- Los hooks de sesión obtienen el rol real desde `public.profiles`, asegurando que RLS y JWT estén alineados.
+- El POS no se renderiza hasta confirmar sesión y apertura válida (para cajeros). Admin no requiere apertura y se dirige directo al panel.
+
+4. Pendientes de evidencia
+--------------------------
+- Capturas/vídeos solicitados (dashboard, RLS, simulación de venta completa) deben grabarse en Supabase Studio + la app en ejecución.
+- Para semillas de productos/usuarios se usa `Grupo_SalaA_Supabase_POS_Jueves/seed.sql`. Ejecutar en el SQL Editor con la llave de servicio para insertar en `auth.users`.
+

@@ -1,0 +1,224 @@
+═══════════════════════════════════════════════════════════════════
+  URLs Y COMANDOS LISTOS PARA POSTMAN - POS VERDULERÍA
+═══════════════════════════════════════════════════════════════════
+
+📋 PASO 1: Obtener tu URL de Supabase
+───────────────────────────────────────────────────────────────────
+
+1. Busca tu archivo .env o .env.local
+2. Copia el valor de VITE_SUPABASE_URL
+3. Ejemplo: https://rscnopdbrxdypxipjwjd.supabase.co
+
+Tu URL base será: [TU_URL]/functions/v1
+
+Ejemplo completo: https://rscnopdbrxdypxipjwjd.supabase.co/functions/v1
+
+
+🔑 PASO 2: Obtener Token JWT
+───────────────────────────────────────────────────────────────────
+
+1. Abre tu app en el navegador
+2. Inicia sesión
+3. Presiona F12 → Console
+4. Ejecuta:
+
+const { data: { session } } = await supabase.auth.getSession();
+console.log('Token:', session?.access_token);
+navigator.clipboard.writeText(session?.access_token);
+
+5. Copia el token que aparece
+
+
+═══════════════════════════════════════════════════════════════════
+  REQUESTS PARA POSTMAN
+═══════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────┐
+│ REQUEST 1: Obtener Dashboard (GET)                              │
+└─────────────────────────────────────────────────────────────────┘
+
+Method: GET
+URL: https://[TU_PROYECTO].supabase.co/functions/v1/obtener_dashboard_caja
+
+Headers:
+  Authorization: Bearer [TU_TOKEN]
+
+───────────────────────────────────────────────────────────────────
+
+
+┌─────────────────────────────────────────────────────────────────┐
+│ REQUEST 2: Abrir Caja                                           │
+└─────────────────────────────────────────────────────────────────┘
+
+Method: POST
+URL: https://[TU_PROYECTO].supabase.co/functions/v1/registrar_movimiento_caja
+
+Headers:
+  Authorization: Bearer [TU_TOKEN]
+  Content-Type: application/json
+
+Body (raw JSON):
+{
+  "type": "apertura",
+  "amount": 100.00,
+  "note": "Apertura de caja desde Postman"
+}
+
+───────────────────────────────────────────────────────────────────
+
+
+┌─────────────────────────────────────────────────────────────────┐
+│ REQUEST 3: Registrar Venta                                      │
+└─────────────────────────────────────────────────────────────────┘
+
+Method: POST
+URL: https://[TU_PROYECTO].supabase.co/functions/v1/registrar_venta
+
+Headers:
+  Authorization: Bearer [TU_TOKEN]
+  Content-Type: application/json
+
+Body (raw JSON):
+{
+  "payment_method": "efectivo",
+  "items": [
+    {
+      "product_id": 1,
+      "quantity": 2.5,
+      "unit_price": 5.20,
+      "subtotal": 13.00
+    }
+  ]
+}
+
+⚠️ IMPORTANTE: 
+- Verifica que el product_id exista en tu base de datos
+- Debes tener una caja abierta primero (Request 2)
+
+───────────────────────────────────────────────────────────────────
+
+
+┌─────────────────────────────────────────────────────────────────┐
+│ REQUEST 4: Obtener Dashboard (POST con fecha)                   │
+└─────────────────────────────────────────────────────────────────┘
+
+Method: POST
+URL: https://[TU_PROYECTO].supabase.co/functions/v1/obtener_dashboard_caja
+
+Headers:
+  Authorization: Bearer [TU_TOKEN]
+  Content-Type: application/json
+
+Body (raw JSON):
+{
+  "fecha": "2025-11-21"
+}
+
+(Cambia la fecha por la de hoy en formato YYYY-MM-DD)
+
+───────────────────────────────────────────────────────────────────
+
+
+┌─────────────────────────────────────────────────────────────────┐
+│ REQUEST 5: Registrar Ingreso                                    │
+└─────────────────────────────────────────────────────────────────┘
+
+Method: POST
+URL: https://[TU_PROYECTO].supabase.co/functions/v1/registrar_movimiento_caja
+
+Headers:
+  Authorization: Bearer [TU_TOKEN]
+  Content-Type: application/json
+
+Body (raw JSON):
+{
+  "type": "ingreso",
+  "amount": 50.00,
+  "note": "Ingreso adicional desde Postman"
+}
+
+───────────────────────────────────────────────────────────────────
+
+
+┌─────────────────────────────────────────────────────────────────┐
+│ REQUEST 6: Registrar Salida                                    │
+└─────────────────────────────────────────────────────────────────┘
+
+Method: POST
+URL: https://[TU_PROYECTO].supabase.co/functions/v1/registrar_movimiento_caja
+
+Headers:
+  Authorization: Bearer [TU_TOKEN]
+  Content-Type: application/json
+
+Body (raw JSON):
+{
+  "type": "salida",
+  "amount": 20.00,
+  "note": "Retiro para cambio"
+}
+
+───────────────────────────────────────────────────────────────────
+
+
+┌─────────────────────────────────────────────────────────────────┐
+│ REQUEST 7: Cerrar Caja                                          │
+└─────────────────────────────────────────────────────────────────┘
+
+Method: POST
+URL: https://[TU_PROYECTO].supabase.co/functions/v1/registrar_movimiento_caja
+
+Headers:
+  Authorization: Bearer [TU_TOKEN]
+  Content-Type: application/json
+
+Body (raw JSON):
+{
+  "type": "cierre",
+  "amount": 500.00,
+  "note": "Cierre de caja del día"
+}
+
+───────────────────────────────────────────────────────────────────
+
+
+═══════════════════════════════════════════════════════════════════
+  EJEMPLO REAL (Reemplaza con tus datos)
+═══════════════════════════════════════════════════════════════════
+
+Si tu proyecto es: rscnopdbrxdypxipjwjd.supabase.co
+
+Entonces tus URLs serán:
+
+1. GET: https://rscnopdbrxdypxipjwjd.supabase.co/functions/v1/obtener_dashboard_caja
+2. POST: https://rscnopdbrxdypxipjwjd.supabase.co/functions/v1/registrar_movimiento_caja
+3. POST: https://rscnopdbrxdypxipjwjd.supabase.co/functions/v1/registrar_venta
+
+
+═══════════════════════════════════════════════════════════════════
+  ORDEN RECOMENDADO DE PRUEBAS
+═══════════════════════════════════════════════════════════════════
+
+1. Obtener Dashboard (GET) - Ver estado inicial
+2. Abrir Caja - Crear sesión
+3. Registrar Venta - Probar venta
+4. Obtener Dashboard (POST) - Ver cambios
+5. Registrar Ingreso - Probar ingreso
+6. Registrar Salida - Probar salida
+7. Cerrar Caja - Cerrar sesión
+
+
+═══════════════════════════════════════════════════════════════════
+  VERIFICACIÓN
+═══════════════════════════════════════════════════════════════════
+
+✅ Status Code 200 = Funcionó
+❌ Status Code 400 = Error en los datos
+❌ Status Code 401 = Token inválido (obtén uno nuevo)
+❌ Status Code 500 = Error del servidor
+
+Después de cada request exitoso, verifica en Supabase Dashboard:
+- Table Editor → sales_header (para ventas)
+- Table Editor → cash_movements (para movimientos)
+- Table Editor → cash_sessions (para sesiones de caja)
+

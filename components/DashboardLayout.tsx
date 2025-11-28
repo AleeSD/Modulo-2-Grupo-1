@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
 import { 
   Search, 
@@ -27,55 +27,50 @@ import {
 
 interface DashboardLayoutProps {
   isBlurred?: boolean;
+  userRole?: 'admin' | 'cajero';
+  cashReloadSignal?: number;
 }
 
-// --- Mock Data Defaults ---
+const CATEGORY_COLORS: Record<string, string> = {
+  frutas: 'bg-[#FADCD9] text-[#8B4513]',
+  verduras: 'bg-[#C1E1C1] text-[#2E8B57]',
+  tuberculos: 'bg-[#E6CCB2] text-[#5D4037]',
+  frutales: 'bg-[#FFE5B4] text-[#D2691E]',
+  hortalizas: 'bg-[#98FB98] text-[#006400]',
+  bulbos: 'bg-[#E0B0FF] text-[#4B0082]',
+  legumbres: 'bg-[#FFFACD] text-[#8B8000]',
+  citricos: 'bg-[#FFD700] text-[#8B4500]',
+  tropicales: 'bg-[#FF7F50] text-[#8B0000]',
+  hierbas: 'bg-[#ACE1AF] text-[#006400]',
+};
 
-const CATEGORIES = [
-  { id: 'all', name: 'Todo', icon: <Home size={16} />, color: 'bg-gray-200 text-gray-700' },
-  { id: 'frutas', name: 'Frutas', color: 'bg-[#FADCD9] text-[#8B4513]' }, 
-  { id: 'verduras', name: 'Verduras', color: 'bg-[#C1E1C1] text-[#2E8B57]' }, 
-  { id: 'tuberculos', name: 'Tubérculos', color: 'bg-[#E6CCB2] text-[#5D4037]' },
-  { id: 'frutales', name: 'Frutales', color: 'bg-[#FFE5B4] text-[#D2691E]' },
-  { id: 'hortalizas', name: 'Hortalizas', color: 'bg-[#98FB98] text-[#006400]' },
-  { id: 'bulbos', name: 'Bulbos', color: 'bg-[#E0B0FF] text-[#4B0082]' },
-  { id: 'legumbres', name: 'Legumbres', color: 'bg-[#FFFACD] text-[#8B8000]' },
-  { id: 'citricos', name: 'Cítricos', color: 'bg-[#FFD700] text-[#8B4500]' },
-  { id: 'tropicales', name: 'Tropicales', color: 'bg-[#FF7F50] text-[#8B0000]' },
-  { id: 'hierbas', name: 'Hierbas', color: 'bg-[#ACE1AF] text-[#006400]' },
-];
+const buildSku = (name: string) => {
+  const cleaned = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 4);
+  const suffix = Date.now().toString().slice(-4);
+  return `${cleaned || 'SKU'}-${suffix}`;
+};
+const FALLBACK_IMG =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><rect width='100%25' height='100%25' fill='%23e5e7eb'/><text x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='20' fill='%236b7280'>Sin Imagen</text></svg>";
 
-
-const DEFAULT_PRODUCTS = [
-  { id: 1, name: 'Manzana Roja', price: 5.20, unit: 'kg', category: 'frutas', image: 'https://images.unsplash.com/photo-1570913149827-d2ac84ab3f9a?auto=format&fit=crop&w=600&q=80' },
-  { id: 2, name: 'Plátano Seda', price: 2.50, unit: 'kg', category: 'tropicales', image: 'https://images.unsplash.com/photo-1603833665858-e61d17a86224?auto=format&fit=crop&w=600&q=80' },
-  { id: 3, name: 'Papa Amarilla', price: 3.80, unit: 'kg', category: 'tuberculos', image: 'https://images.unsplash.com/photo-1633013649620-420897578669?auto=format&fit=crop&w=600&q=80' },
-  { id: 4, name: 'Zanahoria', price: 1.90, unit: 'kg', category: 'verduras', image: 'https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?auto=format&fit=crop&w=600&q=80' },
-  { id: 5, name: 'Cebolla Roja', price: 2.20, unit: 'kg', category: 'bulbos', image: 'https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=600&q=80' },
-  { id: 6, name: 'Tomate', price: 3.50, unit: 'kg', category: 'verduras', image: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80' },
-  { id: 7, name: 'Naranja Jugo', price: 3.00, unit: 'kg', category: 'citricos', image: 'https://images.unsplash.com/photo-1611080626919-7cf5a9dbab5b?auto=format&fit=crop&w=600&q=80' },
-  { id: 8, name: 'Piña Golden', price: 4.50, unit: 'un', category: 'tropicales', image: 'https://images.unsplash.com/photo-1550258987-190a2d41a8ba?auto=format&fit=crop&w=600&q=80' },
-  { id: 9, name: 'Perejil', price: 1.00, unit: 'un', category: 'hierbas', image: 'https://images.unsplash.com/photo-1622973536968-3ead9e780960?auto=format&fit=crop&w=600&q=80' },
-  { id: 10, name: 'Lechuga', price: 2.00, unit: 'un', category: 'hortalizas', image: 'https://images.unsplash.com/photo-1622206151226-18ca2c9ab4a1?auto=format&fit=crop&w=600&q=80' },
-  { id: 11, name: 'Camote Morado', price: 2.80, unit: 'kg', category: 'tuberculos', image: 'https://images.unsplash.com/photo-1596097635121-14b63b8a66cf?auto=format&fit=crop&w=600&q=80' },
-  { id: 12, name: 'Fresa', price: 8.00, unit: 'kg', category: 'frutales', image: 'https://images.unsplash.com/photo-1464965911861-746a04b4bca6?auto=format&fit=crop&w=600&q=80' },
-  { id: 13, name: 'Mandarina', price: 3.50, unit: 'kg', category: 'citricos', image: 'https://images.unsplash.com/photo-1611105637889-281587d2c9b9?auto=format&fit=crop&w=600&q=80' },
-  { id: 14, name: 'Brócoli', price: 4.20, unit: 'un', category: 'verduras', image: 'https://images.unsplash.com/photo-1459411621453-7b03977f4bfc?auto=format&fit=crop&w=600&q=80' },
-  { id: 15, name: 'Ajo', price: 15.00, unit: 'kg', category: 'bulbos', image: 'https://images.unsplash.com/photo-1588855933979-25d2997538eb?auto=format&fit=crop&w=600&q=80' },
-  { id: 16, name: 'Pimiento', price: 4.80, unit: 'kg', category: 'verduras', image: 'https://images.unsplash.com/photo-1563565375-f3fdfdbefa83?auto=format&fit=crop&w=600&q=80' },
-  { id: 17, name: 'Limón', price: 4.50, unit: 'kg', category: 'citricos', image: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=600&q=80' },
-  { id: 18, name: 'Palta Fuerte', price: 9.50, unit: 'kg', category: 'tropicales', image: 'https://images.unsplash.com/photo-1596151782685-2214e70d280a?auto=format&fit=crop&w=600&q=80' },
-  { id: 19, name: 'Espinaca', price: 2.50, unit: 'atado', category: 'hortalizas', image: 'https://images.unsplash.com/photo-1576045057995-568f588f82fb?auto=format&fit=crop&w=600&q=80' },
-  { id: 20, name: 'Apio', price: 3.00, unit: 'atado', category: 'hortalizas', image: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=600&q=80' },
-];
+interface Category {
+  id: number;
+  name: string;
+}
 
 interface Product {
   id: number;
+  sku: string;
   name: string;
   price: number;
-  unit: string;
-  category: string;
-  image: string;
+  stock: number;
+  category_id: number | null;
+  image_url: string | null;
+  unit?: string;
 }
 
 interface CartItem {
@@ -83,179 +78,368 @@ interface CartItem {
   qty: number;
 }
 
-type ViewState = 'pos' | 'payment' | 'receipt' | 'backend' | 'sales';
+interface DashboardSummary {
+  total_vendido: number;
+  totales_pago: Record<string, number>;
+  movimientos: Array<{
+    id: number;
+    type: string;
+    direction: string;
+    amount: number;
+    note: string | null;
+    created_at: string;
+    cash_session_id: string | null;
+  }>;
+}
 
-const DashboardLayout: React.FC<DashboardLayoutProps> = ({ isBlurred = false }) => {
-  // Initialize products from localStorage if available, otherwise use defaults
-  const [products, setProducts] = useState<Product[]>(() => {
-    try {
-      const savedProducts = localStorage.getItem('pos_products_v1');
-      return savedProducts ? JSON.parse(savedProducts) : DEFAULT_PRODUCTS;
-    } catch (e) {
-      return DEFAULT_PRODUCTS;
-    }
-  });
+type ViewState = 'pos' | 'payment' | 'receipt' | 'backend' | 'sales' | 'cash';
 
+const DashboardLayout: React.FC<DashboardLayoutProps> = ({
+  isBlurred = false,
+  userRole = 'cajero',
+  cashReloadSignal = 0,
+}) => {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [activeCategory, setActiveCategory] = useState('all');
   const [view, setView] = useState<ViewState>('pos');
   const [paymentMethod, setPaymentMethod] = useState('efectivo');
   const [tenderAmount, setTenderAmount] = useState('');
   const [sales, setSales] = useState<any[]>([]);
+  const [salesLoading, setSalesLoading] = useState(false);
+  const [cashMovements, setCashMovements] = useState<any[]>([]);
+  const [cashLoading, setCashLoading] = useState(false);
+  const [cashSummary, setCashSummary] = useState<DashboardSummary | null>(null);
+  const [uploadingProductId, setUploadingProductId] = useState<number | null>(null);
+  const [recordingSale, setRecordingSale] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Save products to localStorage whenever they change
+  const isAdmin = userRole === 'admin';
+
+  const filteredProducts = useMemo(() => {
+    let filtered = products;
+    
+    // Filtrar por categoría
+    if (activeCategory !== 'all') {
+      filtered = filtered.filter((p) => String(p.category_id ?? '') === activeCategory);
+    }
+    
+    // Filtrar por búsqueda
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase().trim();
+      filtered = filtered.filter((p) => 
+        p.name.toLowerCase().includes(query) ||
+        p.sku.toLowerCase().includes(query)
+      );
+    }
+    
+    return filtered;
+  }, [activeCategory, products, searchQuery]);
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<number, string>();
+    categories.forEach((cat) => map.set(cat.id, cat.name));
+    return map;
+  }, [categories]);
+
+  const categoryButtons = useMemo(() => {
+    const dynamic = categories.map((cat) => {
+      const colorClass = CATEGORY_COLORS[cat.name?.toLowerCase()] ?? 'bg-white text-gray-700';
+      return { id: String(cat.id), name: cat.name, color: colorClass };
+    });
+
+    return [
+      { id: 'all', name: 'Todo', color: 'bg-gray-200 text-gray-700', icon: <Home size={16} /> },
+      ...dynamic,
+    ];
+  }, [categories]);
+
+  const paymentTotals = useMemo(() => {
+    if (!cashSummary?.totales_pago) return [];
+    return Object.entries(cashSummary.totales_pago).map(([method, total]) => ({
+      method,
+      total: Number(total) || 0,
+    }));
+  }, [cashSummary]);
+
+  const loadCategories = useCallback(async () => {
+    const { data, error } = await supabase.from('categories').select('*').order('name', { ascending: true });
+    if (error) throw error;
+    setCategories(data ?? []);
+  }, []);
+
+  const loadProducts = useCallback(async () => {
+    const { data, error } = await supabase.from('products').select('*').order('name', { ascending: true });
+    if (error) throw error;
+    const normalized: Product[] = (data ?? []).map((item: any) => ({
+      id: item.id,
+      sku: item.sku,
+      name: item.name,
+      price: Number(item.price) || 0,
+      stock: Number(item.stock) || 0,
+      category_id: item.category_id,
+      image_url: item.image_url,
+      unit: 'kg',
+    }));
+    setProducts(normalized);
+  }, []);
+
+  const refreshCatalog = useCallback(async () => {
+    try {
+      setCatalogLoading(true);
+      setCatalogError(null);
+      await Promise.all([loadCategories(), loadProducts()]);
+    } catch (err: any) {
+      setCatalogError(err.message);
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, [loadCategories, loadProducts]);
+
   useEffect(() => {
-    localStorage.setItem('pos_products_v1', JSON.stringify(products));
-  }, [products]);
-
-  const filteredProducts = activeCategory === 'all' 
-    ? products 
-    : products.filter(p => p.category === activeCategory);
+    refreshCatalog();
+  }, [refreshCatalog]);
 
   const addToCart = (product: Product) => {
     setCart(prev => {
       const existing = prev.find(item => item.product.id === product.id);
-      const incrementAmount = 1.5; 
+      const incrementAmount = 1.5;
+      const currentQty = existing ? existing.qty : 0;
+      const desiredQty = currentQty + incrementAmount;
+
+      if (product.stock > 0 && desiredQty > product.stock) {
+        alert('Stock insuficiente para este producto');
+        return prev;
+      }
 
       if (existing) {
         return prev.map(item => 
           item.product.id === product.id 
-          ? { ...item, qty: item.qty + incrementAmount } 
+          ? { ...item, qty: desiredQty } 
           : item
         );
+      }
+      if (product.stock <= 0) {
+        alert('Producto sin stock disponible');
+        return prev;
       }
       return [...prev, { product, qty: incrementAmount }];
     });
   };
 
+  const updateCartQty = (productId: number, qty: number) => {
+    setCart(prev =>
+      prev
+        .map(item => item.product.id === productId ? { ...item, qty } : item)
+        .filter(item => item.qty > 0)
+    );
+  };
+
+  const removeFromCart = (productId: number) => {
+    setCart(prev => prev.filter(item => item.product.id !== productId));
+  };
+
   const cartTotal = cart.reduce((sum, item) => sum + (item.product.price * item.qty), 0);
 
   const handleTenderInput = (val: string) => {
-      if (val === 'backspace') {
-          setTenderAmount(prev => prev.slice(0, -1));
-      } else {
-          setTenderAmount(prev => prev + val);
-      }
-  };
-  
-  const handleQuickCash = (amount: number) => {
-      const current = parseFloat(tenderAmount) || 0;
-      setTenderAmount((current + amount).toString());
-  };
-
-  const handleValidateSale = () => {
-      setView('receipt');
-  };
-
-// Limpia carrito sin crear venta (solo UI)
-const resetOrder = () => {
-  setCart([]);
-  setTenderAmount("");
-  setView("pos");
-};
-
-
-  // Backend Image Upload Handler
-  const handleImageUpload = (productId: number, event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        setProducts(prev => prev.map(p => 
-          p.id === productId ? { ...p, image: base64String } : p
-        ));
-      };
-      reader.readAsDataURL(file);
+    if (val === 'backspace') {
+      setTenderAmount((prev) => prev.slice(0, -1));
+    } else {
+      setTenderAmount((prev) => prev + val);
     }
   };
 
-const handleNewOrder = async () => {
-  try {
-    // 1. Obtener usuario autenticado
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error("No hay usuario autenticado");
+  const handleQuickCash = (amount: number) => {
+    const current = parseFloat(tenderAmount) || 0;
+    setTenderAmount((current + amount).toString());
+  };
 
-    // 2. Insertar encabezado de venta
-    const { data: saleHeader, error: headerError } = await supabase
-      .from("sales_header")
-      .insert([
-        {
-          user_id: user.id, // UUID OK
-          total: cartTotal,
-          payment_method: paymentMethod,
-        },
-      ])
-      .select()
-      .single();
+  const resetOrder = () => {
+    setCart([]);
+    setTenderAmount('');
+    setView('pos');
+  };
 
-    if (headerError) throw headerError;
+  const uploadProductImage = useCallback(
+    async (productId: number, file: File) => {
+      const fileExt = file.name.split('.').pop();
+      const path = `product-${productId}-${Date.now()}.${fileExt}`;
+      setUploadingProductId(productId);
 
-    // 3. Insertar detalle de venta
-    const saleDetails = cart.map((item) => ({
-      sale_id: saleHeader.id,
-      product_id: item.product.id,
-      quantity: item.qty,
-      unit_price: item.product.price,
-      subtotal: item.qty * item.product.price,
-    }));
+      try {
+        const { error: uploadError } = await supabase.storage
+          .from('product-images')
+          .upload(path, file, { upsert: true });
+        if (uploadError) throw uploadError;
 
-    const { error: detailError } = await supabase
-      .from("sales_detail")
-      .insert(saleDetails);
+        const { data } = supabase.storage.from('product-images').getPublicUrl(path);
+        const publicUrl = data.publicUrl;
 
-    if (detailError) throw detailError;
+        const { error: updateError } = await supabase
+          .from('products')
+          .update({ image_url: publicUrl })
+          .eq('id', productId);
+        if (updateError) throw updateError;
 
-    // 4. Pasar al recibo
-    setView("receipt");
+        await loadProducts();
+      } catch (err: any) {
+        alert(`No se pudo subir la imagen: ${err.message}`);
+      } finally {
+        setUploadingProductId(null);
+      }
+    },
+    [loadProducts]
+  );
 
-} catch (err: any) {
-  console.error("ERROR EXACTO:", err);
-  alert("Error: " + err.message);
-}
-
-};
-
+  const handleImageUpload = (productId: number, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      uploadProductImage(productId, file);
+      event.target.value = '';
+    }
+  };
 
   // Calculate Change / Remaining
   const tenderedValue = parseFloat(tenderAmount) || 0;
   const difference = cartTotal - tenderedValue;
   const isChange = difference < 0;
   const changeAmount = Math.abs(difference);
-// Función para cargar las ventas
-const loadSales = async () => {
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+  const loadSales = useCallback(async () => {
+    try {
+      setSalesLoading(true);
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      if (!user) return;
 
-    const { data: userRow } = await supabase
-      .from('users')
-      .select('role')
-      .eq('auth_user_id', user.id)
-      .single();
+      const role = (user.app_metadata?.role as 'admin' | 'cajero') ?? 'cajero';
 
-    const isAdmin = userRow?.role === 'admin';
-
-    let query = supabase
-      .from('sales_header')
-      .select(`
+      let query = supabase
+        .from('sales_header')
+        .select(
+          `
         *,
-        sales_detail: sales_detail(*)
-      `)
-      .order('created_at', { ascending: false });
+        profiles:profiles(email),
+        sales_detail:sales_detail(*)
+      `
+        )
+        .order('created_at', { ascending: false });
 
-    if (!isAdmin) {
-      query = query.eq('user_id', user.id);
+      if (role !== 'admin') {
+        query = query.eq('user_id', user.id);
+      }
+
+      const { data: rows, error } = await query;
+      if (error) throw error;
+      setSales(rows || []);
+    } catch (error) {
+      console.error('Error cargando ventas:', error);
+    } finally {
+      setSalesLoading(false);
+    }
+  }, []);
+
+  const loadCashMovements = useCallback(async () => {
+    try {
+      setCashLoading(true);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setCashSummary(null);
+        setCashMovements([]);
+        return;
+      }
+      const { data, error } = await supabase.rpc('fn_obtener_dashboard_caja', {
+        p_fecha: new Date().toISOString().split('T')[0],
+        p_user_id: user.id,
+      });
+      if (error) throw error;
+      const payload = Array.isArray(data) ? data[0] : data;
+
+      if (!payload) {
+        setCashSummary(null);
+        setCashMovements([]);
+        return;
+      }
+
+      const totalsObject: Record<string, number> = payload.totales_pago
+        ? Object.entries(payload.totales_pago as Record<string, any>).reduce((acc, [method, total]) => {
+            acc[method] = Number(total) || 0;
+            return acc;
+          }, {} as Record<string, number>)
+        : {};
+
+      const movementsArray = Array.isArray(payload.movimientos) ? payload.movimientos : [];
+
+      setCashSummary({
+        total_vendido: Number(payload.total_vendido ?? 0),
+        totales_pago: totalsObject,
+        movimientos: movementsArray,
+      });
+      setCashMovements(movementsArray);
+    } catch (error) {
+      console.error('Error cargando dashboard de caja:', error);
+    } finally {
+      setCashLoading(false);
+    }
+  }, []);
+
+  const recordSale = useCallback(async () => {
+    if (!cart.length) {
+      alert('Agrega productos antes de registrar una venta');
+      return;
     }
 
-    const { data: rows, error } = await query;
-    if (error) throw error;
-    setSales(rows || []);
-    
-  } catch (error) {
-    console.error('Error cargando ventas:', error);
-  }
-};
+    try {
+      setRecordingSale(true);
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      if (!user) throw new Error('No hay usuario autenticado');
+
+      const saleItems = cart.map((item) => ({
+        product_id: item.product.id,
+        quantity: Number(item.qty.toFixed(3)),
+        unit_price: Number(item.product.price.toFixed(2)),
+      }));
+
+      const { error } = await supabase.rpc('fn_registrar_venta', {
+        p_user_id: user.id,
+        p_payment_method: paymentMethod,
+        p_items: saleItems,
+      });
+
+      if (error) throw error;
+
+      await loadSales();
+      await refreshCatalog();
+      await loadCashMovements();
+      setView('receipt');
+    } catch (err: any) {
+      alert(`No se pudo registrar la venta: ${err.message}`);
+    } finally {
+      setRecordingSale(false);
+    }
+  }, [cart, paymentMethod, loadSales, refreshCatalog, loadCashMovements]);
+
+
+  useEffect(() => {
+    if (view === 'sales') {
+      loadSales();
+    }
+  }, [view, loadSales]);
+
+  useEffect(() => {
+    if (view === 'cash') {
+      loadCashMovements();
+    }
+  }, [view, loadCashMovements]);
+
+  useEffect(() => {
+    if (cashReloadSignal > 0) {
+      loadCashMovements();
+    }
+  }, [cashReloadSignal, loadCashMovements]);
   return (
     <div className={`flex flex-col h-screen bg-gray-100 text-gray-800 transition-all duration-300 ${isBlurred ? 'blur-[2px]' : ''}`}>
       
@@ -279,6 +463,14 @@ const loadSales = async () => {
             >
               Ventas
             </button>
+            {isAdmin && (
+              <button 
+                onClick={() => { setView('cash'); loadCashMovements(); }}
+                className={`px-3 py-1 font-medium text-sm rounded-sm transition-colors ${view === 'cash' ? 'bg-gray-700 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-700'}`}
+              >
+                Caja
+              </button>
+            )}
             <button className="p-1 text-gray-500 hover:bg-gray-100 rounded-full">
               <PlusCircle size={18} />
             </button>
@@ -314,6 +506,8 @@ const loadSales = async () => {
                       <input 
                         type="text" 
                         placeholder="Buscar productos..." 
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
                         className="w-full pl-9 pr-4 py-1.5 bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#704559] rounded-sm text-sm focus:outline-none transition-all shadow-inner"
                       />
                     </div>
@@ -345,30 +539,32 @@ const loadSales = async () => {
                 </div>
             )}
 
+            {view === 'cash' && (
+                <div className="flex-1 flex justify-center">
+                   <h1 className="text-xl font-bold text-gray-600">CAJA</h1>
+                </div>
+            )}
+
           <div className="flex items-center space-x-3 text-gray-500 ml-auto">
             <div className="flex items-center gap-1 pr-2 border-r border-gray-300">
                <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
                <span className="text-xs font-medium text-green-600">Conectado</span>
             </div>
             
-            <button 
-              onClick={() => setView(view === 'backend' ? 'pos' : 'backend')}
-              className={`p-2 rounded transition-colors ${view === 'backend' ? 'bg-[#704559] text-white shadow-md' : 'hover:bg-gray-100 hover:text-gray-800'}`}
-              title="Gestión de Productos"
-            >
-              <Settings size={20} />
-            </button>
+            {isAdmin && (
+              <button 
+                onClick={() => setView(view === 'backend' ? 'pos' : 'backend')}
+                className={`p-2 rounded transition-colors ${view === 'backend' ? 'bg-[#704559] text-white shadow-md' : 'hover:bg-gray-100 hover:text-gray-800'}`}
+                title="Gestión de Productos"
+              >
+                <Settings size={20} />
+              </button>
+            )}
 
-            <button className="hover:text-gray-800"><Barcode size={20} /></button>
-            <div className="w-7 h-7 bg-[#A0522D] text-white rounded flex items-center justify-center font-bold text-xs cursor-pointer hover:opacity-90 shadow-sm">
-              W
-            </div>
-            <button className="hover:text-gray-800"><AlignJustify size={20} /></button>
             <button 
               onClick={async () => { await supabase.auth.signOut(); }}
               className="px-3 py-1 rounded bg-gray-200 hover:bg-gray-300 text-gray-700 flex items-center gap-1"
             >
-              <LogOut size={16} />
               Cerrar sesión
             </button>
           </div>
@@ -401,68 +597,55 @@ const loadSales = async () => {
                             <span className="w-16 text-center">Cant/ Kg</span>
                             <span className="w-20 text-right">Total</span>
                         </div>
-                        {cart.map((item, idx) => (
-                        <div key={idx} className={`px-4 py-3 border-b border-gray-100 hover:bg-blue-50 cursor-pointer group flex items-center ${idx === cart.length - 1 ? 'bg-blue-50/50' : ''}`}>
-                            <div className="flex-1">
-                            <p className="text-base font-bold text-gray-800 leading-tight">{item.product.name}</p>
+                        {cart.map((item, idx) => {
+                          const unitLabel = item.product.unit ?? 'kg';
+                          return (
+                            <div key={idx} className={`px-4 py-3 border-b border-gray-100 hover:bg-blue-50 group flex items-center gap-2 ${idx === cart.length - 1 ? 'bg-blue-50/50' : ''}`}>
+                                <div className="flex-1">
+                                  <p className="text-base font-bold text-gray-800 leading-tight truncate">{item.product.name}</p>
+                                </div>
+                                <div className="w-20 text-center text-xs font-medium text-gray-500">
+                                    S/. {item.product.price.toFixed(2)} <span className='text-[10px]'>/{unitLabel}</span>
+                                </div>
+                                <div className="w-20 text-center font-bold text-gray-700">
+                                  <input
+                                    type="number"
+                                    step="0.001"
+                                    value={item.qty.toFixed(3)}
+                                    onChange={(e) => {
+                                      const raw = e.target.value.replace(',', '.')
+                                      const value = parseFloat(raw)
+                                      updateCartQty(item.product.id, Number.isFinite(value) ? value : 0)
+                                    }}
+                                    className="w-20 border border-gray-300 rounded px-1 py-0.5 text-right text-sm"
+                                  />
+                                </div>
+                                <div className="w-20 text-right font-bold text-gray-900">
+                                S/. {(item.product.price * item.qty).toFixed(2)}
+                                </div>
+                                <button
+                                  onClick={() => removeFromCart(item.product.id)}
+                                  className="text-red-500 hover:text-red-700"
+                                  title="Quitar"
+                                >
+                                  <Delete className="w-4 h-4" />
+                                </button>
                             </div>
-                            <div className="w-20 text-center text-xs font-medium text-gray-500">
-                                S/. {item.product.price.toFixed(2)} <span className='text-[10px]'>/{item.product.unit}</span>
-                            </div>
-                            <div className="w-16 text-center font-bold text-gray-700">
-                            {item.qty.toFixed(3)}
-                            </div>
-                            <div className="w-20 text-right font-bold text-gray-900">
-                            S/. {(item.product.price * item.qty).toFixed(2)}
-                            </div>
-                        </div>
-                        ))}
+                          );
+                        })}
                     </div>
                     )}
                 </div>
 
                 {/* Totals Section */}
-                <div className="border-t border-gray-200 px-4 py-4 bg-gray-50">
+                <div className="border-t border-gray-200 px-4 py-4 bg-gray-50 space-y-4">
                     <div className="flex justify-between items-end">
-                    <span className="text-gray-800 text-xl font-bold">Total</span>
-                    <span className="text-gray-900 text-3xl font-bold">S/. {cartTotal.toFixed(2)}</span>
+                      <span className="text-gray-800 text-xl font-bold">Total</span>
+                      <span className="text-gray-900 text-3xl font-bold">S/. {cartTotal.toFixed(2)}</span>
                     </div>
-                </div>
-
-                {/* Keypad / Action Area */}
-                <div className="border-t border-gray-300 bg-white">
-                    {/* 4x4 Grid */}
-                    <div className="grid grid-cols-4 h-[240px]">
-                        {/* Row 1 */}
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">1</button>
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">2</button>
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">3</button>
-                        <button className="border-b border-gray-200 bg-[#e0f2f1] hover:bg-[#b2dfdb] text-lg font-semibold text-teal-900 active:bg-[#80cbc4]">Ctd.</button>
-                        
-                        {/* Row 2 */}
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">4</button>
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">5</button>
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">6</button>
-                        <button className="border-b border-gray-200 hover:bg-gray-100 text-lg font-medium text-gray-700 active:bg-gray-200">%</button>
-                        
-                        {/* Row 3 */}
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">7</button>
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">8</button>
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">9</button>
-                        <button className="border-b border-gray-200 hover:bg-gray-100 text-lg font-medium text-gray-700 active:bg-gray-200">Precio</button>
-                        
-                        {/* Row 4 */}
-                        <button className="border-r border-b border-gray-200 bg-[#fff59d] hover:bg-[#fff176] text-lg font-medium text-gray-800 active:bg-[#ffee58]">+/-</button>
-                        <button className="border-r border-b border-gray-200 hover:bg-gray-100 text-xl font-medium text-gray-700 active:bg-gray-200">0</button>
-                        {/* Comma button matches 'Verduras' color (#C1E1C1) */}
-                        <button className="border-r border-b border-gray-200 bg-[#C1E1C1] hover:bg-[#a8d8a8] text-xl font-medium text-gray-800 active:bg-[#8fce8f]"> , </button>
-                        {/* Delete button matches 'Hortalizas' color (#98FB98) */}
-                        <button className="border-b border-gray-200 bg-[#98FB98] hover:bg-[#80e680] text-gray-800 active:bg-[#6bd46b] flex items-center justify-center">
-                        <Delete className="w-6 h-6" />
-                        </button>
-                    </div>
-                    
-                    {/* Payment Button */}
+                    <p className="text-xs text-gray-500">
+                      Ajusta cantidades directamente en la tabla o elimina productos si te equivocaste. Cuando estés listo, pasa a la pantalla de pago.
+                    </p>
                     <button 
                         onClick={() => setView('payment')}
                         disabled={cart.length === 0}
@@ -479,7 +662,7 @@ const loadSales = async () => {
                     {/* Category Breadcrumbs */}
                     <div className="p-3 bg-white border-b border-gray-200 shadow-sm overflow-x-auto whitespace-nowrap custom-scrollbar">
                         <div className="flex space-x-3">
-                            {CATEGORIES.map(cat => (
+                            {categoryButtons.map(cat => (
                                 <button 
                                     key={cat.id}
                                     onClick={() => setActiveCategory(cat.id)}
@@ -493,7 +676,22 @@ const loadSales = async () => {
                     </div>
 
                     {/* Product Grid */}
-                    <div className="flex-1 overflow-y-auto p-4">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                        {catalogError && (
+                            <div className="p-3 bg-red-50 border border-red-200 text-sm text-red-700 rounded">
+                                Error cargando catálogo: {catalogError}
+                            </div>
+                        )}
+                        {catalogLoading && (
+                            <div className="p-3 bg-white border border-gray-200 rounded text-sm text-gray-600 shadow-sm">
+                                Cargando productos...
+                            </div>
+                        )}
+                        {!catalogLoading && filteredProducts.length === 0 && (
+                            <div className="p-6 bg-white border border-dashed border-gray-300 rounded text-center text-gray-500">
+                                No hay productos en esta categoría.
+                            </div>
+                        )}
                         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                             {filteredProducts.map(product => (
                                 <div 
@@ -509,11 +707,15 @@ const loadSales = async () => {
                                     {/* Image */}
                                     <div className="absolute inset-0 w-full h-full bg-gray-100">
                                         <img 
-                                            src={product.image} 
+                                            src={product.image_url || FALLBACK_IMG} 
                                             alt={product.name}
                                             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                                            loading="lazy"
+                                            decoding="async"
+                                            referrerPolicy="no-referrer"
+                                            crossOrigin="anonymous"
                                             onError={(e) => {
-                                                (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x300?text=Sin+Imagen';
+                                                (e.target as HTMLImageElement).src = FALLBACK_IMG;
                                             }}
                                         />
                                     </div>
@@ -523,6 +725,9 @@ const loadSales = async () => {
                                         <h3 className="text-lg font-bold text-gray-900 leading-tight truncate">
                                             {product.name}
                                         </h3>
+                                        <p className="text-[11px] text-gray-600">
+                                            Stock: {product.stock.toFixed(2)} {product.unit ?? 'kg'}
+                                        </p>
                                     </div>
                                 </div>
                             ))}
@@ -630,17 +835,6 @@ const loadSales = async () => {
 
                     {/* Controls Area */}
                     <div className="h-[450px] w-full max-w-4xl mx-auto flex flex-col p-4">
-                        
-                        {/* Customer / Invoice Row */}
-                        <div className="flex gap-3 mb-3 h-12">
-                            <button className="flex-1 bg-white border border-gray-300 rounded flex items-center justify-center gap-2 text-gray-700 font-medium hover:bg-gray-50 shadow-sm">
-                                <User size={18} />
-                                <span>Cliente</span>
-                            </button>
-                            <button className="flex-1 bg-white border border-gray-300 rounded flex items-center justify-center gap-2 text-gray-700 font-medium hover:bg-gray-50 shadow-sm">
-                                <span>📄 Nota de Venta</span>
-                            </button>
-                        </div>
 
                         {/* Numpad */}
                         <div className="flex-1 grid grid-cols-4 gap-3 mb-3">
@@ -659,14 +853,16 @@ const loadSales = async () => {
                             <button onClick={() => handleTenderInput('9')} className="bg-white rounded shadow-sm text-2xl font-medium text-gray-700 hover:bg-gray-50 border border-gray-200">9</button>
                             <button onClick={() => handleQuickCash(50)} className="bg-[#C8E6C9] rounded shadow-sm text-xl font-bold text-green-800 hover:bg-[#A5D6A7] border border-green-200">+50</button>
                             
-                            {/* Updated Buttons Colors to Match POS */}
-                            <button className="bg-[#fff59d] rounded shadow-sm text-xl font-bold text-gray-800 hover:bg-[#fff176] border border-yellow-200">+/-</button>
+                              {/* Fila final CENTRADA -> 3 columnas vacías */}
+                              <div></div>  
+                        {/* Updated Buttons Colors to Match POS */}
                             <button onClick={() => handleTenderInput('0')} className="bg-white rounded shadow-sm text-2xl font-medium text-gray-700 hover:bg-gray-50 border border-gray-200">0</button>
                             <button onClick={() => handleTenderInput('.')} className="bg-[#C1E1C1] rounded shadow-sm text-2xl font-bold text-gray-800 hover:bg-[#a8d8a8] border border-[#a8d8a8]"> , </button>
                             <button onClick={() => handleTenderInput('backspace')} className="bg-[#98FB98] rounded shadow-sm text-gray-800 hover:bg-[#80e680] border border-[#80e680] flex items-center justify-center">
                                 <Delete />
                             </button>
                         </div>
+                    
 
                         {/* Bottom Actions */}
                         <div className="flex gap-4 h-14">
@@ -678,11 +874,12 @@ const loadSales = async () => {
                                 Regresar
                             </button>
                             <button 
-                                onClick={handleValidateSale}
-                                className="flex-[2] bg-[#704559] text-white font-bold rounded shadow-md hover:bg-[#5a3748] flex items-center justify-center gap-2"
+                                onClick={recordSale}
+                                disabled={cart.length === 0 || recordingSale}
+                                className="flex-[2] bg-[#704559] text-white font-bold rounded shadow-md hover:bg-[#5a3748] flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                                 <CheckCircle size={20} />
-                                Validar
+                                {recordingSale ? 'Guardando...' : 'Validar'}
                             </button>
                         </div>
 
@@ -712,28 +909,20 @@ const loadSales = async () => {
 
                         {/* Actions */}
                         <div className="space-y-3">
-                            <button className="w-full py-3 bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold rounded flex items-center justify-center gap-2 transition-colors">
+                            <button 
+                                onClick={() => window.print()}
+                                className="w-full py-3 bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold rounded flex items-center justify-center gap-2 transition-colors"
+                            >
                                 <Printer size={20} />
                                 Imprimir recibo completo
                             </button>
-                            
-                            <div className="flex gap-0">
-                                <input 
-                                    type="email" 
-                                    placeholder="e.g. cliente@email.com" 
-                                    className="flex-1 border border-gray-300 rounded-l px-4 py-3 focus:outline-none focus:ring-1 focus:ring-[#704559]"
-                                />
-                                <button className="bg-[#a1887f] hover:bg-[#8d6e63] text-white px-6 rounded-r flex items-center">
-                                    <Send size={20} />
-                                </button>
-                            </div>
                         </div>
                     </div>
 
                      {/* Bottom Action */}
                      <div className="mt-auto w-full">
                         <button 
-                            onClick={handleNewOrder}
+                            onClick={resetOrder}
                             className="w-full py-4 bg-[#704559] hover:bg-[#5a3748] text-white text-xl font-bold rounded shadow-md transition-transform active:scale-[0.99]"
                         >
                             Nueva orden
@@ -773,17 +962,20 @@ const loadSales = async () => {
 
                         {/* Line Items */}
                         <div className="space-y-3 mb-6 border-b border-dashed border-gray-300 pb-6">
-                            {cart.map((item, idx) => (
+                            {cart.map((item, idx) => {
+                              const unitLabel = item.product.unit ?? 'kg';
+                              return (
                                 <div key={idx}>
                                     <div className="flex justify-between font-bold">
                                         <span>{item.product.name}</span>
                                         <span>S/ {(item.product.price * item.qty).toFixed(2)}</span>
                                     </div>
                                     <div className="text-xs text-gray-500">
-                                        {item.qty.toFixed(3)} x S/ {item.product.price.toFixed(2)} / {item.product.unit}
+                                        {item.qty.toFixed(3)} x S/ {item.product.price.toFixed(2)} / {unitLabel}
                                     </div>
                                 </div>
-                            ))}
+                              );
+                            })}
                         </div>
 
                         {/* Totals */}
@@ -840,44 +1032,140 @@ const loadSales = async () => {
                         </button>
                     </div>
                     <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
+                        {salesLoading && (
+                            <div className="p-4 text-sm text-gray-500 border-b border-gray-100">Cargando ventas...</div>
+                        )}
                         <table className="w-full text-left">
                             <thead className="bg-gray-100 border-b border-gray-200">
                                 <tr>
                                     <th className="p-4 font-semibold text-gray-600">ID</th>
                                     <th className="p-4 font-semibold text-gray-600">Fecha</th>
+                                    {isAdmin && <th className="p-4 font-semibold text-gray-600">Cajero</th>}
                                     <th className="p-4 font-semibold text-gray-600">Método</th>
                                     <th className="p-4 font-semibold text-gray-600">Total</th>
                                     <th className="p-4 font-semibold text-gray-600">Detalle</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {sales.map((s: any) => (
-                                    <tr key={s.id} className="hover:bg-gray-50">
-                                        <td className="p-4 text-gray-500">#{s.id}</td>
-                                        <td className="p-4 text-sm text-gray-700">{new Date(s.created_at).toLocaleString()}</td>
-                                        <td className="p-4 text-sm text-gray-700 capitalize">{s.payment_method}</td>
-                                        <td className="p-4 text-sm font-bold text-gray-900">S/. {Number(s.total).toFixed(2)}</td>
-                                        <td className="p-4 text-xs text-gray-600">
-                                            {Array.isArray(s.sales_detail) && s.sales_detail.length > 0 ? (
-                                                <div className="space-y-1">
-                                                    {s.sales_detail.slice(0,3).map((d: any, idx: number) => (
-                                                        <div key={idx} className="flex justify-between">
-                                                            <span>#{d.product_id}</span>
-                                                            <span>{Number(d.quantity).toFixed(2)} x S/. {Number(d.unit_price).toFixed(2)}</span>
-                                                        </div>
-                                                    ))}
-                                                    {s.sales_detail.length > 3 && (
-                                                        <div className="text-gray-400">+{s.sales_detail.length - 3} más</div>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <span>Sin detalle</span>
-                                            )}
+                                {sales.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={isAdmin ? 6 : 5} className="p-6 text-center text-gray-500">
+                                            {salesLoading ? 'Cargando ventas...' : 'No hay ventas registradas.'}
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    sales.map((s: any) => (
+                                        <tr key={s.id} className="hover:bg-gray-50">
+                                            <td className="p-4 text-gray-500">#{s.id}</td>
+                                            <td className="p-4 text-sm text-gray-700">{new Date(s.created_at).toLocaleString()}</td>
+                                            {isAdmin && (
+                                              <td className="p-4 text-sm text-gray-700">
+                                                {s.profiles?.email ?? '—'}
+                                              </td>
+                                            )}
+                                            <td className="p-4 text-sm text-gray-700 capitalize">{s.payment_method}</td>
+                                            <td className="p-4 text-sm font-bold text-gray-900">S/. {Number(s.total).toFixed(2)}</td>
+                                            <td className="p-4 text-xs text-gray-600">
+                                                {Array.isArray(s.sales_detail) && s.sales_detail.length > 0 ? (
+                                                    <div className="space-y-1">
+                                                        {s.sales_detail.slice(0,3).map((d: any, idx: number) => (
+                                                            <div key={idx} className="flex justify-between">
+                                                                <span>#{d.product_id}</span>
+                                                                <span>{Number(d.quantity).toFixed(2)} x S/. {Number(d.unit_price).toFixed(2)}</span>
+                                                            </div>
+                                                        ))}
+                                                        {s.sales_detail.length > 3 && (
+                                                            <div className="text-gray-400">+{s.sales_detail.length - 3} más</div>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span>Sin detalle</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {view === 'cash' && (
+            <div className="w-full h-full bg-gray-50 p-8 overflow-y-auto animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <div className="max-w-4xl mx-auto">
+                    <div className="flex items-center justify-between mb-6">
+                        <h2 className="text-2xl font-bold text-gray-800">Movimientos de caja</h2>
+                        <div className="flex gap-3">
+                            <button 
+                                onClick={loadCashMovements}
+                                className="px-4 py-2 bg-white border border-gray-300 rounded text-gray-700 hover:bg-gray-50"
+                                disabled={cashLoading}
+                            >
+                                {cashLoading ? 'Actualizando...' : 'Actualizar'}
+                            </button>
+                            <button 
+                                onClick={() => setView('pos')}
+                                className="px-4 py-2 bg-white border border-gray-300 rounded text-gray-700 hover:bg-gray-50"
+                            >
+                                Volver al POS
+                            </button>
+                        </div>
+                    </div>
+                    {cashSummary && (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                        <div className="bg-white rounded-lg shadow border border-gray-200 p-4">
+                          <p className="text-sm text-gray-500">Total vendido hoy</p>
+                          <p className="text-3xl font-bold text-gray-900 mt-1">S/. {cashSummary.total_vendido.toFixed(2)}</p>
+                        </div>
+                        <div className="bg-white rounded-lg shadow border border-gray-200 p-4 md:col-span-2">
+                          <p className="text-sm font-semibold text-gray-600 mb-2">Por forma de pago</p>
+                          <div className="flex flex-wrap gap-2">
+                            {paymentTotals.length === 0 && (
+                              <span className="text-sm text-gray-500">Sin operaciones hoy</span>
+                            )}
+                            {paymentTotals.map(({ method, total }) => (
+                              <span
+                                key={method}
+                                className="px-3 py-1.5 rounded-full bg-gray-100 text-gray-700 text-sm font-semibold"
+                              >
+                                {method}: S/. {total.toFixed(2)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
+                        {cashMovements.length === 0 ? (
+                            <div className="p-6 text-center text-gray-500">
+                                {cashLoading ? 'Cargando movimientos...' : 'Aún no hay movimientos registrados.'}
+                            </div>
+                        ) : (
+                            <table className="w-full text-left">
+                                <thead className="bg-gray-100 border-b border-gray-200">
+                                    <tr>
+                                        <th className="p-4 font-semibold text-gray-600">Tipo</th>
+                                        <th className="p-4 font-semibold text-gray-600">Monto</th>
+                                        <th className="p-4 font-semibold text-gray-600">Nota</th>
+                                        <th className="p-4 font-semibold text-gray-600">Usuario</th>
+                                        <th className="p-4 font-semibold text-gray-600">Fecha</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                    {cashMovements.map((movement: any) => (
+                                        <tr key={movement.id} className="hover:bg-gray-50">
+                                            <td className="p-4 text-sm font-semibold capitalize text-gray-800">{movement.type}</td>
+                                            <td className="p-4 text-sm font-bold text-gray-900">S/. {Number(movement.amount).toFixed(2)}</td>
+                                            <td className="p-4 text-sm text-gray-600">{movement.note || '—'}</td>
+                                            <td className="p-4 text-xs text-gray-500">{movement.user_id?.slice(0, 8)}...</td>
+                                            <td className="p-4 text-sm text-gray-700">{new Date(movement.created_at).toLocaleString()}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
                     </div>
                 </div>
             </div>
@@ -890,7 +1178,7 @@ const loadSales = async () => {
                     <div className="flex items-center justify-between mb-8">
                         <div>
                             <h2 className="text-2xl font-bold text-gray-800">Gestión de Inventario (Temporal)</h2>
-                            <p className="text-gray-500">Cargue imágenes personalizadas. Los cambios se guardan en este navegador.</p>
+                            <p className="text-gray-500">Cargue imágenes personalizadas; se guardan en Supabase Storage.</p>
                         </div>
                         <button 
                             onClick={() => setView('pos')}
@@ -901,12 +1189,76 @@ const loadSales = async () => {
                     </div>
 
                     <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
+                        {/* Formulario simple para crear producto */}
+                        <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3 items-end">
+                            <div className="flex flex-col">
+                                <span className="text-xs font-semibold text-gray-600 mb-1">Nombre</span>
+                                <input
+                                    id="new-product-name"
+                                    className="border border-gray-300 rounded px-2 py-1 text-sm"
+                                    placeholder="Nuevo producto"
+                                />
+                            </div>
+                            <div className="flex flex-col">
+                                <span className="text-xs font-semibold text-gray-600 mb-1">Precio</span>
+                                <input
+                                    id="new-product-price"
+                                    type="number"
+                                    step="0.01"
+                                    className="border border-gray-300 rounded px-2 py-1 text-sm"
+                                    placeholder="0.00"
+                                />
+                            </div>
+                            <div className="flex flex-col">
+                                <span className="text-xs font-semibold text-gray-600 mb-1">Categoría (ID)</span>
+                                <input
+                                    id="new-product-category"
+                                    type="number"
+                                    className="border border-gray-300 rounded px-2 py-1 text-sm"
+                                    placeholder="1"
+                                />
+                            </div>
+                            <button
+                                onClick={async () => {
+                                    const nameInput = document.getElementById('new-product-name') as HTMLInputElement | null;
+                                    const priceInput = document.getElementById('new-product-price') as HTMLInputElement | null;
+                                    const catInput = document.getElementById('new-product-category') as HTMLInputElement | null;
+                                    const name = nameInput?.value.trim() ?? '';
+                                    const price = Number(priceInput?.value ?? 0);
+                                    const categoryId = catInput?.value ? Number(catInput.value) : null;
+                                    if (!name || !price) {
+                                        alert('Nombre y precio son obligatorios');
+                                        return;
+                                    }
+                                    const sku = buildSku(name);
+                                    const { error } = await supabase.from('products').insert({
+                                        name,
+                                        price,
+                                        category_id: categoryId,
+                                        sku,
+                                    });
+                                    if (error) {
+                                        alert('No se pudo crear el producto: ' + error.message);
+                                        return;
+                                    }
+                                    if (nameInput) nameInput.value = '';
+                                    if (priceInput) priceInput.value = '';
+                                    if (catInput) catInput.value = '';
+                                    await refreshCatalog();
+                                }}
+                                className="px-4 py-2 bg-[#704559] text-white text-sm font-semibold rounded hover:bg-[#5a3748]"
+                            >
+                                Agregar producto
+                            </button>
+                        </div>
+
                         <table className="w-full text-left">
                             <thead className="bg-gray-100 border-b border-gray-200">
                                 <tr>
                                     <th className="p-4 font-semibold text-gray-600 w-20">ID</th>
                                     <th className="p-4 font-semibold text-gray-600 w-24">Imagen</th>
                                     <th className="p-4 font-semibold text-gray-600">Producto</th>
+                                    <th className="p-4 font-semibold text-gray-600 w-32">Precio</th>
                                     <th className="p-4 font-semibold text-gray-600">Categoría</th>
                                     <th className="p-4 font-semibold text-gray-600 text-right">Acción</th>
                                 </tr>
@@ -918,21 +1270,91 @@ const loadSales = async () => {
                                         <td className="p-4">
                                             <div className="w-12 h-12 rounded bg-gray-200 border border-gray-300 overflow-hidden relative">
                                                  <img 
-                                                    src={product.image} 
+                                                    src={product.image_url || FALLBACK_IMG} 
                                                     alt={product.name} 
                                                     className="w-full h-full object-cover" 
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    referrerPolicy="no-referrer"
+                                                    crossOrigin="anonymous"
                                                     onError={(e) => {
-                                                        (e.target as HTMLImageElement).src = 'https://via.placeholder.com/100?text=Error';
+                                                        (e.target as HTMLImageElement).src = FALLBACK_IMG;
                                                     }}
                                                 />
                                             </div>
                                         </td>
-                                        <td className="p-4 font-medium text-gray-800">{product.name}</td>
-                                        <td className="p-4 text-sm text-gray-500 capitalize">{product.category}</td>
-                                        <td className="p-4 text-right">
-                                            <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-600 rounded border border-blue-100 hover:bg-blue-100 cursor-pointer transition-colors text-sm font-medium">
+                                        <td className="p-4 font-medium text-gray-800">
+                                            <input
+                                                defaultValue={product.name}
+                                                className="border border-gray-300 rounded px-2 py-1 text-sm w-full"
+                                                onBlur={async (e) => {
+                                                    const value = e.target.value.trim();
+                                                    if (!value || value === product.name) return;
+                                                    const { error } = await supabase
+                                                      .from('products')
+                                                      .update({ name: value })
+                                                      .eq('id', product.id);
+                                                    if (error) {
+                                                        alert('No se pudo actualizar el producto: ' + error.message);
+                                                        e.target.value = product.name;
+                                                    } else {
+                                                        await loadProducts();
+                                                    }
+                                                }}
+                                            />
+                                        </td>
+                                        <td className="p-4 text-sm text-gray-800">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                defaultValue={product.price.toFixed(2)}
+                                                className="border border-gray-300 rounded px-2 py-1 text-sm w-28"
+                                                onBlur={async (e) => {
+                                                    const value = Number(e.target.value || 0);
+                                                    if (!value || value === product.price) return;
+                                                    const { error } = await supabase
+                                                      .from('products')
+                                                      .update({ price: value })
+                                                      .eq('id', product.id);
+                                                    if (error) {
+                                                        alert('No se pudo actualizar el precio: ' + error.message);
+                                                        e.target.value = product.price.toFixed(2);
+                                                    } else {
+                                                        await loadProducts();
+                                                    }
+                                                }}
+                                            />
+                                        </td>
+                                        <td className="p-4 text-sm text-gray-500 capitalize">
+                                            <select
+                                                defaultValue={product.category_id ?? ''}
+                                                className="border border-gray-300 rounded px-2 py-1 text-sm"
+                                                onChange={async (e) => {
+                                                    const newId = e.target.value ? Number(e.target.value) : null;
+                                                    const { error } = await supabase
+                                                      .from('products')
+                                                      .update({ category_id: newId })
+                                                      .eq('id', product.id);
+                                                    if (error) {
+                                                        alert('No se pudo actualizar la categoría: ' + error.message);
+                                                        e.target.value = String(product.category_id ?? '');
+                                                    } else {
+                                                        await loadProducts();
+                                                    }
+                                                }}
+                                            >
+                                                <option value="">Sin categoría</option>
+                                                {categories.map((cat) => (
+                                                    <option key={cat.id} value={cat.id}>
+                                                        {cat.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </td>
+                                        <td className="p-4 text-right space-x-2">
+                                            <label className={`inline-flex items-center gap-2 px-3 py-1.5 ${uploadingProductId === product.id ? 'bg-blue-100 text-blue-400' : 'bg-blue-50 text-blue-600 hover:bg-blue-100'} rounded border border-blue-100 cursor-pointer transition-colors text-sm font-medium`}>
                                                 <Upload size={16} />
-                                                Cambiar Foto
+                                                {uploadingProductId === product.id ? 'Subiendo...' : 'Cambiar Foto'}
                                                 <input 
                                                     type="file" 
                                                     accept="image/*" 
@@ -940,6 +1362,24 @@ const loadSales = async () => {
                                                     onChange={(e) => handleImageUpload(product.id, e)}
                                                 />
                                             </label>
+                                            <button
+                                                onClick={async () => {
+                                                    if (!confirm('¿Eliminar este producto? Esta acción no se puede deshacer.')) return;
+                                                    const { error } = await supabase
+                                                      .from('products')
+                                                      .delete()
+                                                      .eq('id', product.id);
+                                                    if (error) {
+                                                        alert('No se pudo eliminar el producto: ' + error.message);
+                                                    } else {
+                                                        await refreshCatalog();
+                                                    }
+                                                }}
+                                                className="inline-flex items-center px-3 py-1.5 bg-red-50 text-red-600 border border-red-100 rounded text-sm hover:bg-red-100 font-medium"
+                                            >
+                                                <Delete className="w-4 h-4 mr-1" />
+                                                Eliminar
+                                            </button>
                                         </td>
                                     </tr>
                                 ))}

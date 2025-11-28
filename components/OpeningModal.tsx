@@ -4,9 +4,10 @@ import { X, Banknote } from 'lucide-react';
 interface OpeningModalProps {
   onOpenRegister: (amount: string, note: string) => void;
   onDiscard: () => void;
+  disabled?: boolean;
 }
 
-const OpeningModal: React.FC<OpeningModalProps> = ({ onOpenRegister, onDiscard }) => {
+const OpeningModal: React.FC<OpeningModalProps> = ({ onOpenRegister, onDiscard, disabled = false }) => {
   const [amount, setAmount] = useState('0,00');
   const [note, setNote] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -79,9 +80,10 @@ const OpeningModal: React.FC<OpeningModalProps> = ({ onOpenRegister, onDiscard }
       <div className="px-6 py-4 bg-white flex items-center gap-3 mb-2">
         <button
           onClick={() => onOpenRegister(amount, note)}
-          className="px-6 py-2.5 bg-[#704559] hover:bg-[#5a3748] text-white font-semibold rounded shadow-sm transition-colors text-sm"
+          disabled={disabled}
+          className="px-6 py-2.5 bg-[#704559] hover:bg-[#5a3748] text-white font-semibold rounded shadow-sm transition-colors text-sm disabled:opacity-70 disabled:cursor-not-allowed"
         >
-          Abrir caja registradora
+          {disabled ? 'Registrando...' : 'Abrir caja registradora'}
         </button>
         <button
           onClick={onDiscard}

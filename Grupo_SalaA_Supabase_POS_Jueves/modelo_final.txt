@@ -1,0 +1,49 @@
+Modelo de datos final - POS Verdulería (Sala A)
+================================================
+
+1. Tablas principales
+---------------------
+- profiles: sincronizada con auth.users, email único, roles admin/cajero.
+- categories: catálogo de 10 categorías reales.
+- products: SKU único, stock numeric(12,3), unidad, flags de actividad y referencia a categoría.
+- cash_sessions: controla aperturas/cierres por usuario, con importes y timestamps.
+- sales_header: cabecera con correlativo secuencial, método de pago, totales y sesión de caja asociada.
+- sales_detail: detalle normalizado con quantity numeric(10,3) y subtotal calculado.
+- cash_movements: bitácora de apertura, ingresos, salidas y cierres (direction generado automáticamente).
+
+2. Constraints e índices
+------------------------
+- Checks para precios, cantidades, stock ≥ 0.
+- UNIQUE en profiles.email y products.sku.
+- Índices en columnas críticas: category_id, user_id, payment_method, product_id, cash_session_id.
+- Secuencia sales_correlativo_seq para correlativos consecutivos.
+
+3. Triggers y funciones
+-----------------------
+- fn_registrar_venta(p_user_id, p_payment_method, p_items jsonb): inserta cabecera, detalle, descuenta stock (trigger) y crea movimiento de caja. Devuelve el id de la venta.
+- fn_validar_apertura_caja(p_user_id default auth.uid()): retorna tabla con is_open, mensaje y cash_session_id si aplica.
+- fn_obtener_dashboard_caja(p_fecha date, p_user_id default auth.uid()): agrega total vendido, totales por forma de pago y lista movimientos.
+- fn_actualizar_stock_en_venta(): BEFORE INSERT en sales_detail, valida stock y descuenta en productos; lanza error si no alcanza.
+- fn_generar_correlativo(): BEFORE INSERT en sales_header, toma nextval de la secuencia.
+- fn_log_apertura(): AFTER INSERT en cash_sessions, registra automáticamente el movimiento de apertura.
+
+4. RLS
+------
+- Políticas para que cada cajero lea solo sus ventas, sesiones y movimientos. Admin (public.is_admin()) lee/gestiona todo.
+- Productos y categorías disponibles en lectura pública, escritura solo admin.
+
+5. Seeds reales
+---------------
+- 10 categorías y 25 productos con precios, stock y URLs reales.
+- 5 usuarios creados desde auth.users (1 admin + 4 cajeros) con contraseñas documentadas.
+
+Archivos relevantes
+-------------------
+- migrations/001_create_tables.sql → tablas y secuencias.
+- migrations/002_add_constraints.sql → índices, RLS y helpers.
+- migrations/003_functions.sql → funciones solicitadas.
+- migrations/004_triggers.sql → triggers obligatorios.
+- migrations/005_seed.sql → datos reales y usuarios.
+- functions.sql, triggers.sql, seed.sql → accesos directos para ejecutar desde el SQL editor.
+- consultas_avanzadas.sql → 6 queries obligatorias.
+

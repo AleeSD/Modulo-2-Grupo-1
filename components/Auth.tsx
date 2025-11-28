@@ -33,40 +33,8 @@ const Auth: React.FC = () => {
       return
     }
 
-    // Sincronizar tabla users sin sobreescribir rol existente
-    if (data.user) {
-      const u = data.user
-      const { data: existing } = await supabase
-        .from('users')
-        .select('role')
-        .eq('auth_user_id', u.id)
-        .single()
-      if (!existing) {
-        const role = (u.user_metadata as any)?.role || (u.email === 'admin@pos.com' ? 'admin' : 'cajero')
-        await supabase
-          .from('users')
-          .insert({ auth_user_id: u.id, email: u.email!, role })
-      }
-    }
-
     setLoading(false)
 
-    // Mostrar token decodificado
-    const token = data.session?.access_token
-    if (token) {
-      console.log("JWT:", token)
-      const payload = token.split('.')[1]
-      try {
-        const json = JSON.parse(
-          atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-        )
-        console.log("JWT payload:", json)
-      } catch (e) {
-        console.error("No se pudo decodificar el JWT")
-      }
-    }
-
-    // Redirigir al POS
     window.location.href = "/"
   }
 
@@ -83,33 +51,10 @@ const Auth: React.FC = () => {
     setError(null)
 
     try {
-      // 1) Crear usuario en AUTH
-      const { data: authData, error: signUpError } =
+      const { error: signUpError } =
         await supabase.auth.signUp({ email, password })
 
       if (signUpError) throw signUpError
-      if (!authData.user?.id) throw new Error("No se obtuvo ID de usuario")
-
-      const authId = authData.user.id
-
-      // 2) Insertar en public.users
-      const { error: insertError } = await supabase
-        .from("users")
-        .insert({ auth_user_id: authId, email, role: "cajero" })
-
-      if (insertError) throw insertError
-
-      // 3) Primer usuario = admin
-      const { count } = await supabase
-        .from("users")
-        .select("*", { count: "exact", head: true })
-
-      if (count === 1) {
-        await supabase
-          .from("users")
-          .update({ role: "admin" })
-          .eq("auth_user_id", authId)
-      }
 
       alert("Usuario creado correctamente. Inicia sesión.")
       setMode("login")
@@ -119,18 +64,6 @@ const Auth: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }
-
-  // ----------------------------
-  // OAUTH GITHUB
-  // ----------------------------
-  const oauthGithub = async () => {
-    setError(null)
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "github",
-      options: { redirectTo: window.location.origin },
-    })
-    if (error) setError(error.message)
   }
 
   // ----------------------------
@@ -145,34 +78,10 @@ const Auth: React.FC = () => {
     <div className="min-h-screen flex items-center justify-center bg-gray-100">
       <div className="w-[380px] bg-white border border-gray-200 rounded-lg shadow-sm p-6 space-y-4">
         
-        <div className="flex justify-between items-center">
-          <h1 className="font-bold text-gray-800 text-lg">
-            {mode === "login" ? "Ingresar" : "Crear cuenta"}
-          </h1>
-
-          <div className="flex gap-2">
-            <button
-              onClick={() => setMode("login")}
-              className={`px-3 py-1 rounded text-sm ${
-                mode === "login"
-                  ? "bg-gray-800 text-white"
-                  : "bg-gray-200 text-gray-700"
-              }`}
-            >
-              Ingresar
-            </button>
-
-            <button
-              onClick={() => setMode("register")}
-              className={`px-3 py-1 rounded text-sm ${
-                mode === "register"
-                  ? "bg-gray-800 text-white"
-                  : "bg-gray-200 text-gray-700"
-              }`}
-            >
-              Registrar
-            </button>
-          </div>
+        <div className="flex justify-between items-center text-center w-full">
+        <h1 className="font-bold text-gray-800 text-lg text-center w-full">
+          {mode === "login" ? "Ingresar" : "Crear"}
+      </h1>
         </div>
 
         <div className="space-y-3">
@@ -201,14 +110,6 @@ const Auth: React.FC = () => {
             {loading ? "Procesando..." : mode === "login" ? "Ingresar" : "Registrar"}
           </button>
         </div>
-
-        <button
-          onClick={oauthGithub}
-          className="w-full border border-gray-300 rounded px-3 py-2"
-        >
-          OAuth GitHub
-        </button>
-
       </div>
     </div>
   )
